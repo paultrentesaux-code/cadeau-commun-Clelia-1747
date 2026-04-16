@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Cadeau Clélia</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+<style>
+body {
+  font-family: 'Courier New';
+  background: radial-gradient(circle,#0f2027,#203a43,#2c5364);
+  color:#00ffe7;
+  display:flex;
+  margin:0;
+}
+
+/* 🎈 ballons */
+.balloon {
+  position: fixed;
+  bottom:-100px;
+  font-size:30px;
+  animation: float 10s linear infinite;
+}
+@keyframes float {
+  from {transform: translateY(0);}
+  to {transform: translateY(-110vh);}
+}
+
+/* layout */
+.main {width:70%; padding:20px;}
+.sidebar {width:30%; padding:20px; border-left:2px solid #00ffe7;}
+
+.idea {
+  border:2px solid #00ffe7;
+  margin:10px;
+  padding:15px;
+  cursor:pointer;
+  border-radius:10px;
+}
+
+.selected {
+  border:3px solid #ff00ff;
+  background:rgba(255,0,255,0.2);
+}
+
+.count {color:white;}
+</style>
+</head>
+
+<body>
+
+<div class="main">
+<h1>🎂 Cadeau Clélia 🎂</h1>
+<p>Choisis jusqu’à <b>2 idées</b></p>
+
+<div id="ideas"></div>
+
+<div style="margin-top:30px;">
+<input id="newIdea" placeholder="Propose une idée">
+<button onclick="addIdea()">Ajouter</button>
+</div>
+</div>
+
+<div class="sidebar">
+<h2>🏆 En tête</h2>
+<div id="winner"></div>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "TA_CLE_API",
+  authDomain: "TON_PROJET.firebaseapp.com",
+  projectId: "TON_PROJET"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+/* 🎈 ballons */
+for(let i=0;i<15;i++){
+  let b=document.createElement("div");
+  b.className="balloon";
+  b.innerText="🎈";
+  b.style.left=Math.random()*100+"vw";
+  document.body.appendChild(b);
+}
+
+/* ID utilisateur */
+let userId = localStorage.getItem("userId");
+if(!userId){
+  userId = Math.random().toString(36).substring(2);
+  localStorage.setItem("userId", userId);
+}
+
+/* 🔥 FORCER les 4 idées */
+async function initIdeas(){
+  const base = [
+    "Un bel arbre en pot pour la terrasse de Clélia",
+    "Un soin type SPA, massage",
+    "Un beau sac à main",
+    "Un costume classe"
+  ];
+
+  const snapshot = await db.collection("ideas").get();
+  let existing = [];
+
+  snapshot.forEach(doc=>{
+    existing.push(doc.data().text);
+  });
+
+  base.forEach(text=>{
+    if(!existing.includes(text)){
+      db.collection("ideas").add({
+        text,
+        voters:[],
+        count:0
+      });
+    }
+  });
+}
+
+/* vote */
+async function vote(id,data){
+  let voters = data.voters || [];
+
+  let myVotes = 0;
+  const all = await db.collection("ideas").get();
+  all.forEach(doc=>{
+    if(doc.data().voters.includes(userId)) myVotes++;
+  });
+
+  if(voters.includes(userId)){
+    voters = voters.filter(v=>v!==userId);
+  } else {
+    if(myVotes>=2){
+      alert("Max 2 votes");
+      return;
+    }
+    voters.push(userId);
+  }
+
+  await db.collection("ideas").doc(id).update({
+    voters,
+    count:voters.length
+  });
+}
+
+/* ajout */
+async function addIdea(){
+  let text = newIdea.value.trim();
+  if(!text) return;
+
+  await db.collection("ideas").add({
+    text,
+    voters:[],
+    count:0
+  });
+
+  newIdea.value="";
+}
+
+/* affichage */
+function render(){
+  db.collection("ideas").onSnapshot(snapshot=>{
+    let ideas=[];
+    snapshot.forEach(doc=>{
+      ideas.push({id:doc.id,...doc.data()});
+    });
+
+    ideas.sort((a,b)=>b.count-a.count);
+
+    /* gagnant */
+    if(ideas[0]){
+      winner.innerHTML =
+        `<strong>${ideas[0].text}</strong><br>${ideas[0].count} votes`;
+    }
+
+    /* liste */
+    const container=document.getElementById("ideas");
+    container.innerHTML="";
+
+    ideas.forEach(i=>{
+      let selected = i.voters.includes(userId) ? "selected":"";
+
+      container.innerHTML+=`
+        <div class="idea ${selected}" onclick="vote('${i.id}', ${JSON.stringify(i).replace(/"/g,'&quot;')})">
+          ${i.text}<br>
+          <span class="count">🎉 ${i.count} votes</span>
+        </div>
+      `;
+    });
+  });
+}
+
+initIdeas();
+render();
+</script>
+
+</body>
+</html>
